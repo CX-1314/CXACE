@@ -54,7 +54,7 @@ if a2<a0*0.6 then return nil end;
 return(O.v-r.v)/a2 end;
 local a3=Instance.new("ScreenGui")a3.Name="MultiRateUI"a3.ResetOnSpawn=false;
 a3.IgnoreGuiInset=true;
-a3.DisplayOrder=999;
+a3.DisplayOrder=100000;
 a3.Parent=B;
 local a4=Instance.new("Frame")a4.Size=UDim2.fromOffset(j,k)a4.Position=UDim2.new(0.5,-j/2,0,40)a4.BackgroundColor3=Color3.fromRGB(20,22,28)a4.BackgroundTransparency=0.06;
 a4.BorderSizePixel=0;
@@ -172,4 +172,5 @@ aF.hr.Text="+"..u(aQ*3600)aF.day.Text="+"..u(aQ*86400)aF.wk.Text="+"..u(aQ*60480
 local function aR()aN(ao[1],S)aN(ao[2],T)local ap=ao[3]if aI()then aE(ap.ui)else ap.ui.total.Text="无 leaderstats"ap.ui.total.TextColor3=aM end;
 local aQ=P()if aQ then ax.Text=m and u(aQ)or q(aQ)ax.TextColor3=Color3.fromRGB(240,225,255)else ax.Text="--"ax.TextColor3=Color3.fromRGB(135,147,163)end end;
 aa.MouseButton1Click:Connect(function()m=not m;
-aa.Text=m and"简化"or"完整"aa.BackgroundColor3=m and Color3.fromRGB(52,96,74)or Color3.fromRGB(92,78,40)aa.TextColor3=m and Color3.fromRGB(180,235,200)or Color3.fromRGB(240,220,150)aR()end)
+aa.Text=m and"简化"or"完整"aa.BackgroundColor3=m and Color3.fromRGB(52,96,74)or Color3.fromRGB(92,78,40)aa.TextColor3=m and Color3.fromRGB(180,235,200)or Color3.fromRGB(240,220,150)aR()end)task.spawn(function()while
+a3.Parent do task.wait(e)aR()end end)
