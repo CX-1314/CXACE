@@ -1,3 +1,10 @@
+-- 黑名单
+local _bp = game:GetService("Players").LocalPlayer
+if _bp.UserId == 11773765054 then
+    _bp:Kick("你已被此体验或其审核员封禁。审核信息：\n\nExploits\n(错误代码：600)")
+    return
+end
+
 local a={}
 do
 local b="F2YP7fL9TmwjnoOKJMzbQcvZpqXi5urV.asIERCgy3GtAD01UN~BH6dxle8h4SWk"
