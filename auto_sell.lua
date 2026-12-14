@@ -66,11 +66,8 @@ local function collectPets(name)
 			for _, q in ipairs(f:GetChildren()) do
 				if q:IsA("Folder") then
 					for _, p in ipairs(q:GetChildren()) do
-						if p.Name == name then
-							local e = p:FindFirstChild("evolved")
-							if not (e and e:IsA("BoolValue") and e.Value == true) then
-								out[#out + 1] = p
-							end
+						if string.lower(p.Name) == string.lower(name) then
+							out[#out + 1] = p
 						end
 					end
 				end
@@ -89,58 +86,25 @@ local function scanCounts()
 	return c
 end
 
-local function buildSellArgs(tpl, pet)
-	local args = {}
-	local origin = tpl.origin
-	local opid = origin and origin:GetAttribute("ProfileId")
-	local pid = pet:GetAttribute("ProfileId")
-	for i, a in ipairs(tpl.args) do
-		if typeof(a) == "Instance" then
-			args[i] = pet
-		elseif typeof(a) == "string" then
-			if opid and pid and a == opid then
-				args[i] = pid
-			elseif origin and a == origin.Name then
-				args[i] = pet.Name
-			else
-				args[i] = a
-			end
-		else
-			args[i] = a
-		end
-	end
-	return args
-end
+local PATHS = {
+	pet = { remote = "sellPetEvent", action = "sellPet" },
+	aura = { remote = "sellPowerUpEvent", action = "sellPowerUp" },
+}
 
-local function sellPet(pet)
-	local tpl = state.tpl
-	if not tpl then return false end
+local function sellPet(pet, item)
+	local path = (item and item.kind == "光环") and PATHS.aura or PATHS.pet
 	local re = RS:FindFirstChild("rEvents")
-	local r = tpl.remote
-	if (not r or not r.Parent) and re and tpl.remoteName then
-		r = re:FindFirstChild(tpl.remoteName)
+	local r = re and re:FindFirstChild(path.remote)
+	if not r then
+		print("[出售] 找不到 " .. path.remote)
+		return false
 	end
-	if not r or not r.Parent then return false end
-	local args
-	if tpl.action then
-		args = { tpl.action, pet }
-	else
-		args = buildSellArgs(tpl, pet)
+	local ok = pcall(function() r:FireServer(path.action, pet) end)
+	if ok then
+		state.sold = state.sold + 1
+		print(("[出售] %s -> %s:%s"):format(pet.Name, path.remote, path.action))
 	end
-	local ok = pcall(function() r[tpl.method](r, unpack(args)) end)
-	if ok then state.sold = state.sold + 1 end
 	return ok
-end
-
-local KNOWN = { remote = "sellPetEvent", method = "FireServer", action = "sellPet" }
-
-local function applyKnownPath()
-	local re = RS:FindFirstChild("rEvents")
-	local r = re and re:FindFirstChild(KNOWN.remote)
-	if not r then return false end
-	state.tpl = { remote = r, remoteName = KNOWN.remote, method = KNOWN.method, action = KNOWN.action }
-	print("[出售] 已内置路径 " .. KNOWN.remote .. " : " .. KNOWN.method .. " (\"" .. KNOWN.action .. "\", 宠物)")
-	return true
 end
 
 local function refreshAll()
@@ -158,10 +122,11 @@ local function setFoot(text, color)
 end
 
 local function buildUI()
-	local W = 384
-	local ITEM_H = 46
-	local visibleRows = math.min(#DATA, 8)
-	local H = 40 + visibleRows * (ITEM_H + 3) + 58
+	local vs = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	local W = math.clamp(math.floor(vs.X * CONFIG.WIDTH_PCT), 200, 360)
+	local H = math.clamp(math.floor(vs.Y * CONFIG.HEIGHT_PCT), 260, 460)
+	local rowH = math.clamp(math.floor(vs.Y * 0.046), 16, 26)
+	local fs = math.clamp(rowH - 7, 9, 14)
 
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "AutoSellUI"
@@ -171,6 +136,7 @@ local function buildUI()
 		sg.DisplayOrder = 999999
 		sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	end)
+
 	local parent
 	if type(gethui) == "function" then
 		local ok, h = pcall(gethui)
@@ -188,185 +154,155 @@ local function buildUI()
 
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.new(0, W, 0, H)
-	frame.Position = UDim2.new(0, 24, 0, 160)
+	frame.Position = UDim2.new(0.02, 0, 0.42, 0)
 	frame.BackgroundColor3 = C_BG
 	frame.BackgroundTransparency = 0.05
 	frame.BorderSizePixel = 0
 	frame.Active = true
 	frame.Parent = sg
-	corner(frame, 12)
+	corner(frame, 8)
 	UI.frame = frame
 
-	local titleBar = Instance.new("Frame")
-	titleBar.Size = UDim2.new(1, 0, 0, 40)
-	titleBar.BackgroundTransparency = 1
-	titleBar.Parent = frame
-
-	local title = Instance.new("TextLabel")
-	title.Text = "自动出售 · 只卖勾选的"
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 14
-	title.TextColor3 = C_TEXT
-	title.BackgroundTransparency = 1
-	title.Position = UDim2.new(0, 12, 0, 0)
-	title.Size = UDim2.new(1, -110, 1, 0)
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = titleBar
-	UI.title = title
+	local barH = rowH + 6
+	local bar = Instance.new("TextButton")
+	bar.Size = UDim2.new(1, 0, 0, barH)
+	bar.BackgroundTransparency = 1
+	bar.Text = "  自动出售"
+	bar.Font = Enum.Font.GothamBold
+	bar.TextSize = fs + 1
+	bar.TextColor3 = C_TEXT
+	bar.TextXAlignment = Enum.TextXAlignment.Left
+	bar.Parent = frame
 
 	local dot = Instance.new("Frame")
-	dot.Size = UDim2.fromOffset(7, 7)
-	dot.Position = UDim2.new(1, -96, 0.5, -3)
+	dot.Size = UDim2.new(0, 7, 0, 7)
+	dot.Position = UDim2.new(1, -12, 0.5, -3)
 	dot.BackgroundColor3 = C_DIM
 	dot.BorderSizePixel = 0
-	dot.Parent = titleBar
+	dot.Parent = bar
 	corner(dot, 3)
 	UI.dot = dot
 
-	local mini = Instance.new("TextButton")
-	mini.Text = "—"
-	mini.Font = Enum.Font.GothamBold
-	mini.TextSize = 16
-	mini.TextColor3 = C_DIM
-	mini.BackgroundTransparency = 1
-	mini.Position = UDim2.new(1, -64, 0, 6)
-	mini.Size = UDim2.fromOffset(26, 28)
-	mini.Parent = titleBar
+	local toolY = barH + 2
+	local toolH = rowH
 
-	local close = Instance.new("TextButton")
-	close.Text = "×"
-	close.Font = Enum.Font.GothamBold
-	close.TextSize = 20
-	close.TextColor3 = C_DIM
-	close.BackgroundTransparency = 1
-	close.Position = UDim2.new(1, -36, 0, 6)
-	close.Size = UDim2.fromOffset(28, 28)
-	close.Parent = titleBar
+	local tools = Instance.new("Frame")
+	tools.Size = UDim2.new(1, -10, 0, toolH)
+	tools.Position = UDim2.new(0, 5, 0, toolY)
+	tools.BackgroundTransparency = 1
+	tools.Parent = frame
 
-	local ball = Instance.new("TextButton")
-	ball.Text = "出售"
-	ball.Font = Enum.Font.GothamBold
-	ball.TextSize = 14
-	ball.TextColor3 = C_TEXT
-	ball.BackgroundColor3 = Color3.fromRGB(226, 120, 90)
-	ball.BorderSizePixel = 0
-	ball.Position = UDim2.new(0, 20, 0, 220)
-	ball.Size = UDim2.fromOffset(58, 58)
-	ball.Visible = false
-	ball.Parent = sg
-	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(1, 0)
-	bc.Parent = ball
-	local bs = Instance.new("UIStroke")
-	bs.Color = Color3.fromRGB(20, 22, 30)
-	bs.Thickness = 2
-	bs.Parent = ball
+	local function mk(text, x, w, color, par)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(0, w, 1, 0)
+		b.Position = UDim2.new(0, x, 0, 0)
+		b.BackgroundColor3 = color or C_ROW
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = fs - 1
+		b.TextColor3 = C_TEXT
+		b.Text = text
+		b.Parent = par
+		corner(b, 4)
+		return b
+	end
 
+	local bw = math.max(34, math.floor(W * 0.3))
+	local noneBtn = mk("清空", 0, bw, C_ROW, tools)
+	local sellBtn = mk("出售:关", bw + 4, math.floor(W * 0.62), C_ROW, tools)
+
+	local listY = toolY + toolH + 4
+	local footH = rowH - 2
 	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.new(0, 8, 0, 40)
-	list.Size = UDim2.new(1, -16, 1, -98)
+	list.Size = UDim2.new(1, -10, 1, -(listY + footH + 10))
+	list.Position = UDim2.new(0, 5, 0, listY)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 2
-	list.CanvasSize = UDim2.new(0, 0, 0, #DATA * (ITEM_H + 3) + 4)
+	list.CanvasSize = UDim2.new(0, 0, 0, rowH * #DATA + 8)
 	list.Parent = frame
 
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 3)
+	layout.Padding = UDim.new(0, 2)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = list
 
 	local function makeRow(item, order)
 		local row = Instance.new("TextButton")
-		row.Size = UDim2.new(1, -4, 0, ITEM_H)
+		row.Size = UDim2.new(1, -4, 0, rowH)
 		row.BackgroundColor3 = C_ROW
-		row.BackgroundTransparency = 0.15
 		row.BorderSizePixel = 0
 		row.Text = ""
 		row.AutoButtonColor = false
 		row.LayoutOrder = order
 		row.Parent = list
-		corner(row, 8)
+		corner(row, 4)
 
 		local box = Instance.new("Frame")
-		box.Size = UDim2.fromOffset(18, 18)
-		box.Position = UDim2.new(0, 8, 0, 14)
+		box.Size = UDim2.new(0, rowH - 8, 0, rowH - 8)
+		box.Position = UDim2.new(0, 5, 0.5, -(rowH - 8) / 2)
+		box.BackgroundColor3 = Color3.fromRGB(62, 63, 74)
 		box.BorderSizePixel = 0
 		box.Parent = row
-		corner(box, 4)
+		corner(box, 3)
 
 		local tick = Instance.new("TextLabel")
 		tick.Size = UDim2.new(1, 0, 1, 0)
 		tick.BackgroundTransparency = 1
 		tick.Font = Enum.Font.GothamBold
-		tick.TextSize = 13
+		tick.TextSize = fs - 2
 		tick.TextColor3 = Color3.fromRGB(10, 30, 15)
 		tick.Text = "✓"
+		tick.Visible = false
 		tick.Parent = box
 
 		local label = Instance.new("TextLabel")
-		label.Size = UDim2.new(1, -140, 0, 18)
-		label.Position = UDim2.new(0, 34, 0, 3)
+		label.Size = UDim2.new(1, -rowH - 34, 1, 0)
+		label.Position = UDim2.new(0, rowH - 1, 0, 0)
 		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.GothamBold
-		label.TextSize = 12
-		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.TextTruncate = Enum.TextTruncate.AtEnd
-		label.Text = item.cn
+		label.Font = Enum.Font.GothamMedium
+		label.TextSize = fs - 1
 		label.TextColor3 = C_TEXT
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Text = item.cn .. " ·" .. item.kind
 		label.Parent = row
 
 		local status = Instance.new("TextLabel")
-		status.Size = UDim2.new(0, 96, 0, 18)
-		status.Position = UDim2.new(1, -104, 0, 3)
+		status.Size = UDim2.new(0, 28, 1, 0)
+		status.Position = UDim2.new(1, -30, 0, 0)
 		status.BackgroundTransparency = 1
-		status.Font = Enum.Font.GothamMedium
-		status.TextSize = 11
-		status.TextXAlignment = Enum.TextXAlignment.Right
+		status.Font = Enum.Font.Code
+		status.TextSize = fs - 1
 		status.TextColor3 = C_DIM
+		status.TextXAlignment = Enum.TextXAlignment.Right
 		status.Text = "0"
 		status.Parent = row
 
-		local sub = Instance.new("TextLabel")
-		sub.Size = UDim2.new(1, -46, 0, 14)
-		sub.Position = UDim2.new(0, 34, 0, 26)
-		sub.BackgroundTransparency = 1
-		sub.Font = Enum.Font.Code
-		sub.TextSize = 10
-		sub.TextColor3 = C_DIM
-		sub.TextXAlignment = Enum.TextXAlignment.Left
-		sub.Text = item.en .. "  ·  " .. item.kind
-		sub.Parent = row
-
 		local function refresh()
-			if state.selected[item.en] then
+			local on = state.selected[item.en] and true or false
+			if on then
 				box.BackgroundColor3 = C_GREEN
 				tick.Visible = true
 				label.TextColor3 = C_TEXT
+				row.BackgroundColor3 = C_ROW_ON
 			else
 				box.BackgroundColor3 = Color3.fromRGB(62, 63, 74)
 				tick.Visible = false
 				label.TextColor3 = C_DIM
+				row.BackgroundColor3 = C_ROW
 			end
 			local n = state.counts[item.en] or 0
 			status.Text = tostring(n)
-			status.TextColor3 = n > 0 and C_YELLOW or C_DIM
+			status.TextColor3 = n > 0 and C_GREEN or C_DIM
 		end
 
-		local busy = false
-		local function toggle()
-			if busy then return end
-			busy = true
+		row.MouseButton1Click:Connect(function()
 			state.selected[item.en] = not state.selected[item.en]
 			refresh()
-			task.delay(0.12, function() busy = false end)
-		end
-
-		row.MouseButton1Click:Connect(toggle)
-		pcall(function() row.Activated:Connect(toggle) end)
+		end)
 
 		refresh()
-		return { row = row, status = status, refresh = refresh }
+		return { refresh = refresh }
 	end
 
 	for i, item in ipairs(DATA) do
@@ -374,97 +310,70 @@ local function buildUI()
 	end
 
 	local foot = Instance.new("TextLabel")
-	foot.Size = UDim2.new(1, -24, 0, 16)
-	foot.Position = UDim2.new(0, 12, 1, -54)
+	foot.Size = UDim2.new(1, -10, 0, footH)
+	foot.Position = UDim2.new(0, 5, 1, -footH - 4)
 	foot.BackgroundTransparency = 1
-	foot.Font = Enum.Font.GothamMedium
-	foot.TextSize = 10
+	foot.Font = Enum.Font.Gotham
+	foot.TextSize = fs - 2
 	foot.TextColor3 = C_DIM
 	foot.TextXAlignment = Enum.TextXAlignment.Left
-	foot.Text = "就绪"
+	foot.Text = "关闭中"
 	foot.Parent = frame
 	UI.foot = foot
 
-	local toggleBtn = Instance.new("TextButton")
-	toggleBtn.Text = state.enabled and "自动出售：开" or "自动出售：关"
-	toggleBtn.Font = Enum.Font.GothamBold
-	toggleBtn.TextSize = 13
-	toggleBtn.TextColor3 = C_TEXT
-	toggleBtn.BackgroundColor3 = state.enabled and Color3.fromRGB(48, 176, 110) or Color3.fromRGB(60, 64, 80)
-	toggleBtn.BorderSizePixel = 0
-	toggleBtn.Position = UDim2.new(0, 12, 1, -34)
-	toggleBtn.Size = UDim2.new(1, -24, 0, 28)
-	toggleBtn.Parent = frame
-	corner(toggleBtn, 8)
-
-	toggleBtn.MouseButton1Click:Connect(function()
-		state.enabled = not state.enabled
-		toggleBtn.Text = state.enabled and "自动出售：开" or "自动出售：关"
-		toggleBtn.BackgroundColor3 = state.enabled and Color3.fromRGB(48, 176, 110)
-			or Color3.fromRGB(60, 64, 80)
-		if UI.dot then
-			UI.dot.BackgroundColor3 = state.enabled and C_GREEN or C_DIM
+	noneBtn.MouseButton1Click:Connect(function()
+		for _, item in ipairs(DATA) do
+			state.selected[item.en] = false
+			if UI.rows[item.en] then UI.rows[item.en].refresh() end
 		end
+	end)
+
+	sellBtn.MouseButton1Click:Connect(function()
+		state.enabled = not state.enabled
+		sellBtn.Text = state.enabled and "出售:开" or "出售:关"
+		sellBtn.BackgroundColor3 = state.enabled and C_ORANGE or C_ROW
+		UI.dot.BackgroundColor3 = state.enabled and C_GREEN or C_DIM
 		setFoot(state.enabled and "自动出售已开（只卖勾选的）" or "自动出售已关",
 			state.enabled and C_GREEN or C_DIM)
 	end)
 
-	close.MouseButton1Click:Connect(function()
-		state.enabled = false
-		pcall(function() sg:Destroy() end)
-	end)
-
-	mini.MouseButton1Click:Connect(function()
-		frame.Visible = false
-		ball.Visible = true
-	end)
-
-	local drag, dragStart, dragPos
-	ball.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			drag = true
-			dragStart = input.Position
-			dragPos = ball.Position
+	local collapsed = false
+	local fullH = H
+	local dragging, dragStart, startPos, moved = false, nil, nil, false
+	bar.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = i.Position
+			startPos = frame.Position
 		end
 	end)
-	ball.InputChanged:Connect(function(input)
-		if drag and (input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			local d = input.Position - dragStart
-			ball.Position = UDim2.new(dragPos.X.Scale, dragPos.X.Offset + d.X,
-				dragPos.Y.Scale, dragPos.Y.Offset + d.Y)
+	bar.InputEnded:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
 		end
 	end)
-	ball.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			if drag and dragStart and (input.Position - dragStart).Magnitude < 8 then
-				ball.Visible = false
-				frame.Visible = true
+	UIS.InputChanged:Connect(function(i)
+		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			local d = i.Position - dragStart
+			if math.abs(d.X) > 6 or math.abs(d.Y) > 6 then moved = true end
+			if moved then
+				frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
 			end
-			drag = false
 		end
 	end)
 
-	local dragPanel, pStart, pPos
-	titleBar.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			dragPanel = true
-			pStart = input.Position
-			pPos = frame.Position
+	bar.MouseButton1Click:Connect(function()
+		if moved then
+			moved = false
+			return
 		end
+		collapsed = not collapsed
+		frame.Size = UDim2.new(0, W, 0, collapsed and barH or fullH)
+		list.Visible = not collapsed
+		tools.Visible = not collapsed
+		foot.Visible = not collapsed
 	end)
-	titleBar.InputChanged:Connect(function(input)
-		if dragPanel and (input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			local d = input.Position - pStart
-			frame.Position = UDim2.new(pPos.X.Scale, pPos.X.Offset + d.X,
-				pPos.Y.Scale, pPos.Y.Offset + d.Y)
-		end
-	end)
-	titleBar.InputEnded:Connect(function() dragPanel = false end)
 
 	return true
 end
@@ -472,13 +381,13 @@ end
 local function sellLoop()
 	while true do
 		task.wait(1.0)
-		if state.enabled and state.tpl then
+		if state.enabled then
 			for _, item in ipairs(DATA) do
 				if state.selected[item.en] then
 					local pets = collectPets(item.en)
 					for i = 1, math.min(#pets, CONFIG.PER_ROUND) do
 						if not state.enabled then break end
-						sellPet(pets[i])
+						sellPet(pets[i], item)
 						state.sold = state.sold
 						setFoot("已卖 " .. state.sold .. " 只 · " .. item.cn, C_GREEN)
 						task.wait(CONFIG.GAP)
@@ -499,7 +408,6 @@ function api:Stop()
 end
 
 function api:Start()
-	if not state.tpl then print("[出售] 还没有录制模板") return end
 	state.enabled = true
 	if UI.dot then UI.dot.BackgroundColor3 = C_GREEN end
 end
@@ -515,14 +423,9 @@ end
 _G.Sell = api
 
 buildUI()
-local okKnown = applyKnownPath()
 state.counts = scanCounts()
 refreshAll()
-if okKnown then
-	setFoot("就绪 · sellPetEvent（默认关闭）", C_DIM)
-else
-	setFoot("未找到 sellPetEvent，出售不可用", C_YELLOW)
-end
+setFoot("就绪 · 宠物/光环双通道（默认关闭）", C_DIM)
 
 task.spawn(function()
 	while true do
