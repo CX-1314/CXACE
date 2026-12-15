@@ -19,7 +19,7 @@ local C_DIM    = Color3.fromRGB(130, 132, 145)
 local C_GREEN  = Color3.fromRGB(88, 205, 120)
 local C_YELLOW = Color3.fromRGB(225, 195, 120)
 
-local state = { counts = {}, selected = {}, enabled = false, sold = 0 }
+local state = { counts = {}, selected = {}, enabled = false, sold = 0, dragging = false }
 local UI = { rows = {} }
 
 local function corner(o, r)
@@ -38,20 +38,22 @@ local function getRemote()
 	return re:FindFirstChild("machineSkinRemote")
 end
 
+local LOOKUP = {}
+for _, item in ipairs(DATA) do
+	LOOKUP[norm(item.en)] = item.en
+	LOOKUP[norm(item.cn)] = item.en
+end
+
 local function scanCounts()
 	local counts = {}
 	for _, item in ipairs(DATA) do counts[item.en] = 0 end
 	for _, d in ipairs(LP:GetDescendants()) do
-		if d ~= LP then
-			local n = norm(d.Name)
-			for _, item in ipairs(DATA) do
-				if norm(item.en) == n or norm(item.cn) == n then
-					if d:IsA("IntValue") or d:IsA("NumberValue") then
-						counts[item.en] = counts[item.en] + (tonumber(d.Value) or 0)
-					else
-						counts[item.en] = counts[item.en] + 1
-					end
-				end
+		local key = LOOKUP[norm(d.Name)]
+		if key then
+			if d:IsA("IntValue") or d:IsA("NumberValue") then
+				counts[key] = counts[key] + (tonumber(d.Value) or 0)
+			else
+				counts[key] = counts[key] + 1
 			end
 		end
 	end
@@ -296,6 +298,7 @@ local function buildUI()
 	bar.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
+			state.dragging = true
 			moved = false
 			dragStart = i.Position
 			startPos = frame.Position
@@ -304,6 +307,7 @@ local function buildUI()
 	bar.InputEnded:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
 			dragging = false
+			state.dragging = false
 		end
 	end)
 	UIS.InputChanged:Connect(function(i)
@@ -354,11 +358,13 @@ end
 
 local function scanLoop()
 	while true do
-		task.wait(1)
-		local ok, c = pcall(scanCounts)
-		if ok then
-			state.counts = c
-			pcall(refreshAll)
+		task.wait(5)
+		if not state.dragging then
+			local ok, c = pcall(scanCounts)
+			if ok then
+				state.counts = c
+				pcall(refreshAll)
+			end
 		end
 	end
 end
