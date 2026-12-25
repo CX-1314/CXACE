@@ -1,4 +1,4 @@
--- 冰 · 分卷解密加载器（多线路 + 屏幕错误提示）
+-- 冰 · 分卷解密加载器（同线路成对拉取 + 校验 + 多镜像回退）
 local players = game:GetService("Players")
 local lp = players.LocalPlayer
 local pg = lp and lp:WaitForChild("PlayerGui")
@@ -8,7 +8,7 @@ diag.ResetOnSpawn = false
 diag.DisplayOrder = 2147483000
 if pg then diag.Parent = pg else diag.Parent = game:GetService("CoreGui") end
 local lbl = Instance.new("TextLabel")
-lbl.Size = UDim2.new(1, -20, 0, 48)
+lbl.Size = UDim2.new(1, -20, 0, 60)
 lbl.Position = UDim2.fromOffset(10, 10)
 lbl.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 lbl.BackgroundTransparency = 0.25
@@ -53,40 +53,46 @@ local function dec(s)
 end
 
 local bases = {
+    "https://ghproxy.net/https://raw.githubusercontent.com/CX-1314/CXACE/main/",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/CX-1314/CXACE/main/",
     "https://raw.githubusercontent.com/CX-1314/CXACE/refs/heads/main/",
     "https://raw.githubusercontent.com/CX-1314/CXACE/main/",
     "https://cdn.jsdelivr.net/gh/CX-1314/CXACE@main/",
-    "https://ghproxy.net/https://raw.githubusercontent.com/CX-1314/CXACE/main/",
+    "https://testingcf.jsdelivr.net/gh/CX-1314/CXACE@main/",
 }
-local function fetch(name)
-    for _, base in ipairs(bases) do
-        local ok, res = pcall(function() return game:HttpGet(base .. name) end)
-        if ok and type(res) == "string" and #res > 1000 then
-            show("[CX] " .. name .. " 下载成功: " .. tostring(base))
-            return res
+
+local finalFn, lastErr = nil, nil
+for bi, base in ipairs(bases) do
+    show("[CX] 尝试线路 " .. tostring(bi) .. "/" .. tostring(#bases) .. ": " .. base)
+    local ok1, a = pcall(function() return game:HttpGet(base .. "ACX1.lua") end)
+    local ok2, b = pcall(function() return game:HttpGet(base .. "ACX2.lua") end)
+    if ok1 and ok2 and type(a) == "string" and type(b) == "string" and #a > 5000 and #b > 5000 then
+        local okDec, code = pcall(function() return dec(b64d(a .. b)) end)
+        if okDec and type(code) == "string" and #code > 1000 then
+            local fn, err = loadstring(code)
+            if fn then
+                finalFn = fn
+                lastErr = nil
+                show("[CX] 线路 " .. tostring(bi) .. " 加载成功，执行中...")
+                break
+            else
+                lastErr = "[CX] 编译失败(线路" .. tostring(bi) .. "): " .. tostring(err)
+            end
+        else
+            lastErr = "[CX] 解密失败(线路" .. tostring(bi) .. ")"
         end
+    else
+        lastErr = "[CX] 下载失败(线路" .. tostring(bi) .. ")"
     end
-    return nil
+    task.wait(0.2)
 end
 
-local a = fetch("ACX1.lua")
-local b = a and fetch("ACX2.lua")
-if not a or not b then
-    show("[CX] 加载失败：ACX 分卷下载失败（网络/GitHub 无法访问）")
+if not finalFn then
+    show(lastErr or "[CX] 加载失败：所有线路均失败")
     return
 end
-local okDec, code = pcall(function() return dec(b64d(a .. b)) end)
-if not okDec or type(code) ~= "string" or #code < 100 then
-    show("[CX] 解密失败: " .. tostring(code))
-    return
-end
-local fn, err = loadstring(code)
-if not fn then
-    show("[CX] 编译失败: " .. tostring(err))
-    return
-end
-show("[CX] 已加载，执行中...")
-local okRun, errRun = pcall(fn)
+
+local okRun, errRun = pcall(finalFn)
 if not okRun then
     show("[CX] 运行出错: " .. tostring(errRun))
 else
