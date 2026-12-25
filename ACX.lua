@@ -1,8 +1,5 @@
--- 冰 · 分卷解密加载器（同线路成对拉取 + 校验 + 多镜像回退）
-local function show(t)
-    pcall(function() print("[CX] " .. tostring(t)) end)
-end
-
+-- 冰 · 分卷解密加载器
+local base = "https://raw.githubusercontent.com/CX-1314/CXACE/refs/heads/main/"
 local KEY = "bing-cx-2025"
 local B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local M = {}
@@ -30,48 +27,8 @@ local function dec(s)
     end
     return table.concat(o)
 end
-
-local bases = {
-    "https://ghproxy.net/https://raw.githubusercontent.com/CX-1314/CXACE/main/",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/CX-1314/CXACE/main/",
-    "https://raw.githubusercontent.com/CX-1314/CXACE/refs/heads/main/",
-    "https://raw.githubusercontent.com/CX-1314/CXACE/main/",
-    "https://cdn.jsdelivr.net/gh/CX-1314/CXACE@main/",
-    "https://testingcf.jsdelivr.net/gh/CX-1314/CXACE@main/",
-}
-
-local finalFn, lastErr = nil, nil
-for bi, base in ipairs(bases) do
-    local ok1, a = pcall(function() return game:HttpGet(base .. "ACX1.lua") end)
-    local ok2, b = pcall(function() return game:HttpGet(base .. "ACX2.lua") end)
-    if ok1 and ok2 and type(a) == "string" and type(b) == "string" and #a > 5000 and #b > 5000 then
-        local okDec, code = pcall(function() return dec(b64d(a .. b)) end)
-        if okDec and type(code) == "string" and #code > 1000 then
-            local fn, err = loadstring(code)
-            if fn then
-                finalFn = fn
-                lastErr = nil
-                break
-            else
-                lastErr = "[CX] 编译失败(线路" .. tostring(bi) .. "): " .. tostring(err)
-            end
-        else
-            lastErr = "[CX] 解密失败(线路" .. tostring(bi) .. ")"
-        end
-    else
-        lastErr = "[CX] 下载失败(线路" .. tostring(bi) .. ")"
-    end
-    task.wait(0.2)
-end
-
-if not finalFn then
-    show(lastErr or "[CX] 加载失败：所有线路均失败")
-    return
-end
-
-local okRun, errRun = pcall(finalFn)
-if not okRun then
-    show("[CX] 运行出错: " .. tostring(errRun))
-else
-    diag:Destroy()
-end
+local a = game:HttpGet(base .. "ACX1.lua")
+local b = game:HttpGet(base .. "ACX2.lua")
+local code = dec(b64d(a .. b))
+local fn, err = loadstring(code)
+if fn then fn() else print("[冰] 解密失败: " .. tostring(err)) end
