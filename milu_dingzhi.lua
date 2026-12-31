@@ -561,10 +561,26 @@ local Window = WindUI:CreateWindow({
 })
 
 local TabSurvive = Window:Tab({ Title = "生存", Icon = "droplet" })
+TabSurvive:Section({ Title = "自动吃喝（挂机）" })
 TabSurvive:Toggle({
     Title = "自动吃喝（挂机）",
     Desc = "口渴<70% 先喝水；饱食<85% 吃东西；自动走近，卡住会绕路",
     Default = false, Callback = function(v) S.afk = v end,
+})
+TabSurvive:Section({ Title = "自动进化" })
+TabSurvive:Toggle({
+    Title = "自动进化",
+    Desc = "年龄满 100 点 Elder，满 200 点 Venerated",
+    Default = false, Callback = function(v) S.evolve = v end,
+})
+TabSurvive:Dropdown({
+    Title = "Elder 类型",
+    Desc = "Powerful / Gentle / Devious",
+    Values = { "Powerful", "Gentle", "Devious" },
+    Value = "Powerful",
+    Callback = function(v)
+        S.elderIndex = table.find({ "Powerful", "Gentle", "Devious" }, v) or 1
+    end,
 })
 TabSurvive:Button({ Title = "诊断", Callback = function()
     local ch, root, model = getChar()
@@ -580,29 +596,6 @@ local TabPick = Window:Tab({ Title = "拾取", Icon = "package" })
 TabPick:Toggle({ Title = "自动拾取蘑菇", Default = false, Callback = function(v) S.shroom = v end })
 TabPick:Toggle({ Title = "自动拾取代币", Default = false, Callback = function(v) S.token = v end })
 
-local TabESP = Window:Tab({ Title = "透视", Icon = "eye" })
-TabESP:Toggle({
-    Title = "玩家透视",
-    Desc = "其他玩家红色高亮（穿墙可见）+ 血量显示",
-    Default = false, Callback = function(v) S.esp = v end,
-})
-
-local TabEvolve = Window:Tab({ Title = "进化", Icon = "sprout" })
-TabEvolve:Toggle({
-    Title = "自动进化",
-    Desc = "年龄满 100 点 Elder，满 200 点 Venerated（对应游戏里年龄条的进化按钮）",
-    Default = false, Callback = function(v) S.evolve = v end,
-})
-TabEvolve:Dropdown({
-    Title = "Elder 类型",
-    Desc = "Powerful / Gentle / Devious",
-    Values = { "Powerful", "Gentle", "Devious" },
-    Value = "Powerful",
-    Callback = function(v)
-        S.elderIndex = table.find({ "Powerful", "Gentle", "Devious" }, v) or 1
-    end,
-})
-
 local function currentPlayerNames()
     local names = {}
     for _, p in ipairs(Players:GetPlayers()) do
@@ -612,6 +605,12 @@ local function currentPlayerNames()
 end
 
 local TabKill = Window:Tab({ Title = "战斗", Icon = "skull" })
+TabKill:Section({ Title = "玩家透视" })
+TabKill:Toggle({
+    Title = "玩家透视",
+    Desc = "其他玩家红色高亮（穿墙可见）+ 血量显示",
+    Default = false, Callback = function(v) S.esp = v end,
+})
 TabKill:Section({ Title = "范围击杀" })
 TabKill:Slider({
     Title = "击杀范围（格）",
