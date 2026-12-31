@@ -376,17 +376,19 @@ task.spawn(function()
             end
 
             local ch, root = getChar()
-            if S.killRangeOn and root then
-                local range = S.killRange or 100
+            local chars, nearD = 0, nil
+            if root then
                 for _, p in ipairs(Players:GetPlayers()) do
                     if p ~= lp and p.Character then
                         local model = p.Character
+                        chars = chars + 1
                         local part = model:FindFirstChild("HumanoidRootPart")
                             or model.PrimaryPart
                             or model:FindFirstChildWhichIsA("BasePart")
                         if part then
                             local d = (part.Position - root.Position).Magnitude
-                            if d <= range then add(model) end
+                            if not nearD or d < nearD then nearD = d end
+                            if S.killRangeOn and d <= (S.killRange or 100) then add(model) end
                         end
                     end
                 end
@@ -410,14 +412,16 @@ task.spawn(function()
             local due = os.clock() - killLog > 1
             if due then
                 killLog = os.clock()
-                log(("KILL rangeOn=%s sel=%s selN=%d found=%d missing=%d fire=%d"):format(
-                    tostring(S.killRangeOn), tostring(S.killSel), selN, selFound, selMissing, #list))
+                log(("KILL rangeOn=%s range=%s sel=%s selN=%d found=%d missing=%d chars=%d near=%s fire=%d"):format(
+                    tostring(S.killRangeOn), tostring(S.killRange), tostring(S.killSel),
+                    selN, selFound, selMissing, chars,
+                    nearD and string.format("%.0f", nearD) or "nil", #list))
             end
 
             if #list > 0 then
                 local dmg = Remotes:FindFirstChild("CharactersDamageRemote")
                 if dmg then
-                    local ok, err = pcall(function() dmg:FireServer(list, false) end)
+                    local ok = pcall(function() dmg:FireServer(list, false) end)
                     if due then
                         log(("KILL fire n=%d ok=%s"):format(#list, tostring(ok)))
                     end
