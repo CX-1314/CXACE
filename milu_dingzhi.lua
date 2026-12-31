@@ -90,6 +90,12 @@ do
     if ok and type(m) == "table" then DrinkableWater = m end
 end
 
+local LakeWater
+do
+    local ok, m = pcall(function() return Sonar("LakeWater") end)
+    if ok and type(m) == "table" then LakeWater = m end
+end
+
 local CharacterData
 do
     local ok, m = pcall(function() return Sonar("CharacterData") end)
@@ -103,6 +109,18 @@ local function posOf(inst)
     elseif inst:IsA("BasePart") then
         return inst.Position
     end
+end
+
+local function isInWater(pos)
+    if not LakeWater or not pos then return false end
+    local ok, r = pcall(function() return LakeWater.getSwimStateAt(pos) end)
+    return ok and r == true
+end
+
+local function onGround(m)
+    local p = posOf(m)
+    if not p then return false end
+    return not isInWater(p)
 end
 
 local function isSatiated(m)
@@ -165,6 +183,7 @@ task.spawn(function()
     local detourUntil, detourSign = 0, 1
     local lastFood, lastH, eatFails = nil, nil, 0
     local blacklist = {}
+    local drinking = false
 
     while true do
         task.wait(0.25)
@@ -184,8 +203,12 @@ task.spawn(function()
                 end
 
                 local now = os.clock()
+                if drinking and t >= 0.995 then drinking = false end
                 local want
-                if (not ch.HasNoThirst) and t < DRINK_AT then
+                if drinking then
+                    want = "drink"
+                elseif (not ch.HasNoThirst) and t < DRINK_AT then
+                    drinking = true
                     want = "drink"
                 elseif (not ch.HasNoHunger) and h < EAT_AT then
                     want = "eat"
@@ -201,12 +224,14 @@ task.spawn(function()
                             and not m:GetAttribute("Held")
                             and not (blacklist[m] and blacklist[m] > now)
                             and (m:GetAttribute("Value") == nil or (m:GetAttribute("Value") or 0) > 0)
+                            and onGround(m)
                     end)
                     if not target then
                         target, pos, d = nearestTagged("Food", root, function(m)
                             return not m:GetAttribute("Rotten") and not m:GetAttribute("Held")
                                 and not (blacklist[m] and blacklist[m] > now)
                                 and (m:GetAttribute("Value") == nil or (m:GetAttribute("Value") or 0) > 0)
+                                and onGround(m)
                         end)
                     end
                 end
